@@ -1,0 +1,18 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# Claude
+.claude/
+
+# Privados / pesados / regenerables
+WhatsApp Video*.mp4
+*.log

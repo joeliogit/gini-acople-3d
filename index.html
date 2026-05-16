@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#0a0a0c" />
+<title>GNI-001 · Acople Roscado HEX-RD25</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@300;400;500;600&display=swap" />
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
+<style>
+  :root {
+    --bg:          #0a0a0c;
+    --bg-2:        #111114;
+    --fg:          #ebe8e1;
+    --fg-soft:     #b6b3aa;
+    --muted:       #5d5d65;
+    --line:        #1c1c22;
+    --line-bright: #2a2a32;
+    --accent:      #ff7a18;
+    --accent-soft: rgba(255, 122, 24, 0.16);
+    --accent-line: rgba(255, 122, 24, 0.55);
+    --ok:          #6ee7a0;
+    --serif:       "Instrument Serif", "Times New Roman", serif;
+    --mono:        "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+    overflow-x: hidden;
+  }
+
+  body { cursor: crosshair; }
+
+  ::selection { background: var(--accent); color: var(--bg); }
+
+  /* ── Film-grain overlay ─────────────────────────────────────── */
+  body::before {
+    content: "";
+    position: fixed; inset: 0; pointer-events: none; z-index: 200;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.18 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+    mix-blend-mode: overlay;
+    opacity: 0.55;
+  }
+
+  /* ── Scan line that sweeps top to bottom ────────────────────── */
+  .scanline {
+    position: fixed; left: 0; right: 0; height: 1px; top: -2px;
+    background: linear-gradient(90deg, transparent 0%, var(--accent-line) 50%, transparent 100%);
+    z-index: 198; pointer-events: none;
+    animation: scan 11s linear infinite;
+    box-shadow: 0 0 24px var(--accent-soft);
+  }
+  @keyframes scan {
+    0%   { top: -2px;   opacity: 0; }
+    6%   { opacity: 1; }
+    94%  { opacity: 1; }
+    100% { top: 100vh;  opacity: 0; }
+  }
+
+  /* ── Corner brackets (industrial framing) ───────────────────── */
+  .bracket {
+    position: fixed; width: 22px; height: 22px;
+    border: 1px solid var(--accent);
+    z-index: 150; pointer-events: none;
+  }
+  .bracket.tl { top: 16px;    left: 16px;   border-right: 0; border-bottom: 0; }
+  .bracket.tr { top: 16px;    right: 16px;  border-left: 0;  border-bottom: 0; }
+  .bracket.bl { bottom: 16px; left: 16px;   border-right: 0; border-top: 0; }
+  .bracket.br { bottom: 16px; right: 16px;  border-left: 0;  border-top: 0; }
+
+  /* ── HUD top bar ───────────────────────────────────────────── */
+  .hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    padding: 18px 44px; z-index: 100;
+    font-family: var(--mono); font-size: 10.5px;
+    letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--fg-soft);
+    background: linear-gradient(180deg, rgba(10,10,12,0.92) 0%, rgba(10,10,12,0) 100%);
+    backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  }
+  .hud > div { display: flex; align-items: center; gap: 10px; }
+  .hud > div:nth-child(2) { justify-content: center; }
+  .hud > div:nth-child(3) { justify-content: flex-end; }
+  .hud .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--ok); box-shadow: 0 0 8px var(--ok);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+
+  /* ── Side rail with rotated section label ──────────────────── */
+  .rail {
+    position: fixed; left: 16px; top: 50%;
+    transform: translateY(-50%) rotate(-90deg);
+    transform-origin: 0 0;
+    font-family: var(--mono); font-size: 10px;
+    letter-spacing: 0.4em; text-transform: uppercase;
+    color: var(--muted); z-index: 50;
+    white-space: nowrap;
+  }
+
+  /* ── Reveal animation ──────────────────────────────────────── */
+  .reveal {
+    opacity: 0; transform: translateY(28px);
+    transition:
+      opacity 1.05s cubic-bezier(0.19, 1, 0.22, 1),
+      transform 1.05s cubic-bezier(0.19, 1, 0.22, 1);
+  }
+  .reveal.is-visible { opacity: 1; transform: none; }
+  .reveal[data-delay="1"] { transition-delay: 0.1s; }
+  .reveal[data-delay="2"] { transition-delay: 0.2s; }
+  .reveal[data-delay="3"] { transition-delay: 0.32s; }
+  .reveal[data-delay="4"] { transition-delay: 0.46s; }
+
+  /* ── Section primitives ────────────────────────────────────── */
+  section {
+    position: relative;
+    padding: 140px 56px 120px;
+    border-bottom: 1px solid var(--line);
+  }
+  .section-num {
+    font-family: var(--mono); font-size: 10.5px;
+    letter-spacing: 0.24em; text-transform: uppercase;
+    color: var(--muted); display: inline-block;
+    padding-bottom: 6px; border-bottom: 1px solid var(--line-bright);
+    margin-bottom: 22px;
+  }
+  .section-num::before { content: "— "; color: var(--accent); }
+
+  h2 {
+    font-family: var(--serif); font-weight: 400; font-style: italic;
+    font-size: clamp(40px, 5.5vw, 84px);
+    line-height: 0.96; letter-spacing: -0.025em;
+    max-width: 18ch; color: var(--fg);
+    margin-bottom: 60px;
+  }
+  h2 .accent { color: var(--accent); font-style: italic; }
+
+  /* ══ HERO ═══════════════════════════════════════════════════ */
+  .hero {
+    position: relative;
+    min-height: 100vh;
+    padding: 0;
+    display: grid;
+    grid-template-columns: 1.05fr 1.25fr 1fr;
+    align-items: center;
+    overflow: hidden;
+    border-bottom: 1px solid var(--line);
+  }
+  .hero-grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 72px 72px;
+    background-position: center;
+    -webkit-mask-image: radial-gradient(ellipse 60% 70% at center, #000 30%, transparent 80%);
+            mask-image: radial-gradient(ellipse 60% 70% at center, #000 30%, transparent 80%);
+    opacity: 0.7;
+  }
+  .hero-grid::after {
+    content: ""; position: absolute; inset: 0;
+    background: radial-gradient(circle at 50% 60%, var(--accent-soft) 0%, transparent 45%);
+    opacity: 0.4;
+  }
+
+  .hero-left  { padding: 0 0 0 64px; z-index: 5; }
+  .hero-right { padding: 0 64px 0 0; z-index: 5; text-align: right; }
+
+  .kicker {
+    display: inline-block; font-family: var(--mono);
+    font-size: 10.5px; letter-spacing: 0.22em; text-transform: uppercase;
+    color: var(--accent);
+    padding: 6px 10px; border: 1px solid var(--accent-line);
+    margin-bottom: 28px;
+    animation: kicker-in 1s cubic-bezier(0.19,1,0.22,1) 0.2s both;
+  }
+  @keyframes kicker-in {
+    from { opacity: 0; transform: translateY(-8px); letter-spacing: 0.35em; }
+    to   { opacity: 1; transform: none; }
+  }
+
+  .hero h1 {
+    font-family: var(--serif); font-weight: 400;
+    font-size: clamp(76px, 11.5vw, 184px);
+    line-height: 0.84; letter-spacing: -0.035em;
+    color: var(--fg);
+  }
+  .hero h1 .it { font-style: italic; display: block; }
+  .hero h1 .ro { display: block; color: var(--fg-soft); }
+  .hero h1 .it, .hero h1 .ro {
+    opacity: 0; transform: translateY(40px);
+    animation: word-in 1.2s cubic-bezier(0.19,1,0.22,1) forwards;
+  }
+  .hero h1 .it { animation-delay: 0.45s; }
+  .hero h1 .ro { animation-delay: 0.65s; }
+  @keyframes word-in { to { opacity: 1; transform: none; } }
+
+  .hero h1 .code {
+    display: block; margin-top: 28px;
+    font-family: var(--mono); font-size: 0.085em; font-style: normal;
+    letter-spacing: 0.32em; color: var(--muted); text-transform: uppercase;
+    opacity: 0; animation: word-in 1.2s cubic-bezier(0.19,1,0.22,1) 0.95s forwards;
+  }
+
+  .hero-tag {
+    margin-top: 36px; font-size: 12px; color: var(--fg-soft); max-width: 32ch;
+    line-height: 1.7;
+    opacity: 0; animation: word-in 1.2s cubic-bezier(0.19,1,0.22,1) 1.1s forwards;
+  }
+
+  /* Model centerpiece */
+  .stage {
+    position: relative; height: 90vh; min-height: 600px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .stage::before, .stage::after {
+    content: ""; position: absolute;
+    border: 1px dashed var(--line-bright);
+    pointer-events: none;
+    animation: rotate-slow 60s linear infinite;
+  }
+  .stage::before { width: 92%; height: 92%; border-radius: 50%; }
+  .stage::after  { width: 58%; height: 58%; border-radius: 50%; animation-direction: reverse; animation-duration: 40s; }
+  @keyframes rotate-slow { to { transform: rotate(360deg); } }
+
+  model-viewer.hero-mv {
+    width: 100%; height: 100%;
+    --poster-color: transparent;
+    --progress-bar-color: var(--accent);
+  }
+
+  /* Hero right: floating mini spec */
+  .specs-mini {
+    list-style: none; font-family: var(--mono); font-size: 10.5px;
+    text-transform: uppercase; letter-spacing: 0.12em;
+  }
+  .specs-mini li {
+    display: grid; grid-template-columns: 1fr auto;
+    align-items: baseline;
+    padding: 14px 0; border-bottom: 1px solid var(--line);
+    color: var(--fg-soft);
+  }
+  .specs-mini li b { color: var(--muted); font-weight: 400; }
+  .specs-mini li span { color: var(--fg); letter-spacing: 0.06em; }
+  .specs-mini li:first-child span { color: var(--ok); }
+
+  .scroll-cue {
+    position: absolute; left: 50%; bottom: 28px;
+    transform: translateX(-50%);
+    font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.4em;
+    text-transform: uppercase; color: var(--muted);
+    z-index: 5;
+  }
+  .scroll-cue::before {
+    content: ""; display: block; width: 1px; height: 36px;
+    background: linear-gradient(180deg, transparent, var(--muted));
+    margin: 0 auto 12px;
+    animation: cue 2.4s ease-in-out infinite;
+  }
+  @keyframes cue {
+    0%   { transform: scaleY(0.4); transform-origin: top; }
+    50%  { transform: scaleY(1);   transform-origin: top; }
+    100% { transform: scaleY(0.4); transform-origin: bottom; }
+  }
+
+  /* ══ ANATOMY ════════════════════════════════════════════════ */
+  .anatomy-grid {
+    display: grid; grid-template-columns: 1.6fr 1fr; gap: 64px;
+    align-items: center;
+  }
+  .stage-img {
+    position: relative; border: 1px solid var(--line-bright);
+    background: linear-gradient(180deg, var(--bg-2) 0%, var(--bg) 100%);
+    aspect-ratio: 14 / 9; overflow: hidden;
+  }
+  .stage-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .stage-img svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+  .stage-img svg .ann-line {
+    stroke: var(--accent); stroke-width: 0.6;
+    fill: none; stroke-dasharray: 300; stroke-dashoffset: 300;
+    transition: stroke-dashoffset 1.2s cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  .reveal.is-visible .stage-img svg .ann-line { stroke-dashoffset: 0; }
+  .reveal.is-visible .stage-img svg .ann-line:nth-of-type(2) { transition-delay: 0.15s; }
+  .reveal.is-visible .stage-img svg .ann-line:nth-of-type(3) { transition-delay: 0.30s; }
+  .reveal.is-visible .stage-img svg .ann-line:nth-of-type(4) { transition-delay: 0.45s; }
+  .reveal.is-visible .stage-img svg .ann-line:nth-of-type(5) { transition-delay: 0.60s; }
+
+  .stage-img svg .ann-dot {
+    fill: var(--accent); opacity: 0;
+    transition: opacity 0.4s ease 0.6s;
+  }
+  .reveal.is-visible .stage-img svg .ann-dot { opacity: 1; }
+  .stage-img svg .ann-tag {
+    font-family: var(--mono); font-size: 11px; fill: var(--accent);
+    letter-spacing: 0.16em; text-transform: uppercase;
+    opacity: 0; transition: opacity 0.6s ease 0.9s;
+  }
+  .reveal.is-visible .stage-img svg .ann-tag { opacity: 1; }
+
+  .legend ol { list-style: none; counter-reset: leg; }
+  .legend li {
+    counter-increment: leg;
+    display: grid; grid-template-columns: 34px 1fr auto;
+    gap: 18px; align-items: baseline;
+    padding: 18px 0; border-bottom: 1px solid var(--line);
+  }
+  .legend li::before {
+    content: counter(leg, decimal-leading-zero);
+    color: var(--accent); font-family: var(--mono); font-size: 11px;
+    letter-spacing: 0.1em;
+  }
+  .legend li h3 {
+    font-family: var(--serif); font-style: italic; font-weight: 400;
+    font-size: 23px; color: var(--fg); line-height: 1.2;
+  }
+  .legend li .dim {
+    font-family: var(--mono); font-size: 10.5px;
+    color: var(--fg-soft); letter-spacing: 0.1em;
+    text-transform: uppercase; white-space: nowrap;
+  }
+
+  /* ══ SPECS BENTO ══════════════════════════════════════════ */
+  .bento {
+    display: grid; grid-template-columns: repeat(12, 1fr);
+    gap: 1px; background: var(--line);
+    border: 1px solid var(--line-bright);
+  }
+  .cell {
+    background: var(--bg); padding: 36px 32px;
+    min-height: 200px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    position: relative; overflow: hidden;
+  }
+  .cell .label {
+    font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+    letter-spacing: 0.18em; text-transform: uppercase;
+  }
+  .cell .value {
+    font-family: var(--serif); font-style: italic; font-weight: 400;
+    font-size: clamp(48px, 5vw, 96px);
+    line-height: 1; color: var(--fg); letter-spacing: -0.02em;
+  }
+  .cell .unit {
+    font-family: var(--mono); font-style: normal; font-size: 13px;
+    color: var(--accent); margin-left: 8px;
+    vertical-align: top; letter-spacing: 0.08em;
+  }
+  .cell .meta { font-size: 11px; color: var(--fg-soft); letter-spacing: 0.06em; }
+  .cell.big  { grid-column: span 6; min-height: 340px; }
+  .cell.med  { grid-column: span 4; }
+  .cell.sm   { grid-column: span 3; }
+  .cell.row  { grid-column: span 12; min-height: 120px; }
+  .cell.row .value { font-size: 22px; font-style: normal; font-family: var(--mono); letter-spacing: 0.12em; }
+
+  /* Decorative grid in big cells */
+  .cell.big::before {
+    content: ""; position: absolute; right: -30px; bottom: -30px;
+    width: 200px; height: 200px;
+    background-image:
+      linear-gradient(var(--line-bright) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line-bright) 1px, transparent 1px);
+    background-size: 18px 18px;
+    opacity: 0.35;
+    transform: rotate(8deg);
+  }
+
+  /* ══ COMPARISON ═══════════════════════════════════════════ */
+  .split {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 32px;
+  }
+  .pane {
+    position: relative; aspect-ratio: 4 / 5;
+    border: 1px solid var(--line-bright); overflow: hidden;
+    background: var(--bg-2);
+  }
+  .pane img,
+  .pane model-viewer {
+    width: 100%; height: 100%;
+    display: block;
+  }
+  .pane img { object-fit: cover; filter: contrast(1.05) saturate(0.85); }
+  .pane .tag {
+    position: absolute; top: 18px; left: 18px;
+    font-family: var(--mono); font-size: 10.5px;
+    letter-spacing: 0.22em; text-transform: uppercase;
+    color: var(--accent); padding: 6px 12px;
+    border: 1px solid var(--accent-line);
+    background: rgba(10,10,12,0.75);
+    backdrop-filter: blur(6px);
+  }
+  .pane .corner {
+    position: absolute; right: 18px; bottom: 18px;
+    font-family: var(--mono); font-size: 10px;
+    letter-spacing: 0.18em; color: var(--fg-soft);
+    text-transform: uppercase;
+    background: rgba(10,10,12,0.75);
+    padding: 6px 10px;
+  }
+
+  /* ══ FOOTER ═══════════════════════════════════════════════ */
+  footer {
+    padding: 90px 56px 60px;
+    display: grid; grid-template-columns: 2fr 1fr 1fr;
+    gap: 48px; border-top: 1px solid var(--line);
+  }
+  footer .signoff {
+    font-family: var(--serif); font-style: italic;
+    font-size: clamp(28px, 3.2vw, 48px);
+    line-height: 1.1; color: var(--fg);
+  }
+  footer .signoff em { color: var(--accent); font-style: italic; }
+  footer .col {
+    font-family: var(--mono); font-size: 10.5px;
+    letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--muted);
+  }
+  footer .col h4 {
+    font-family: var(--mono); font-size: 10.5px; font-weight: 500;
+    color: var(--fg); letter-spacing: 0.2em; margin-bottom: 16px;
+  }
+  footer .col p { padding: 6px 0; }
+
+  /* ── Responsive ───────────────────────────────────────────── */
+  @media (max-width: 1024px) {
+    .hero { grid-template-columns: 1fr; grid-template-rows: auto auto auto; padding: 120px 0 80px; }
+    .hero-left, .hero-right { padding: 0 32px; text-align: left; }
+    .hero-right { margin-top: 40px; }
+    .stage { height: 60vh; }
+    .anatomy-grid { grid-template-columns: 1fr; }
+    .split { grid-template-columns: 1fr; }
+    .bento { grid-template-columns: repeat(6, 1fr); }
+    .cell.big, .cell.med, .cell.sm, .cell.row { grid-column: span 6; }
+    footer { grid-template-columns: 1fr; }
+    .rail { display: none; }
+    section { padding: 100px 28px 80px; }
+  }
+  @media (max-width: 560px) {
+    .hud { font-size: 8.5px; padding: 14px 18px; letter-spacing: 0.12em; }
+    .hud > div:nth-child(2) { display: none; }
+    .hero h1 { font-size: 64px; }
+    .legend li { grid-template-columns: 28px 1fr; }
+    .legend li .dim { grid-column: 1 / -1; padding-left: 46px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bracket tl"></div>
+<div class="bracket tr"></div>
+<div class="bracket bl"></div>
+<div class="bracket br"></div>
+<div class="scanline"></div>
+
+<header class="hud">
+  <div><span class="dot"></span>GNI-001 · ACOPLE ROSCADO HEX-RD25</div>
+  <div id="hud-coord">LAT 34.6037°S · LON 58.3816°W</div>
+  <div>REV 02 · <span id="hud-date">2026-05-15</span></div>
+</header>
+
+<div class="rail">SPECIMEN · GUEVARA INDUSTRIAL · 2026</div>
+
+<!-- ════════════ HERO ════════════ -->
+<section class="hero">
+  <div class="hero-grid" aria-hidden="true"></div>
+
+  <div class="hero-left">
+    <span class="kicker">[ 00 / Specimen ]</span>
+    <h1>
+      <span class="it">Acople</span>
+      <span class="ro">roscado.</span>
+      <span class="code">HEX-RD25 / Ø 76 MM</span>
+    </h1>
+    <p class="hero-tag">
+      Componente impreso en 3D para acople fluídico. Cuerpo cilíndrico con cavidad pasante,
+      hexágono de llave integrado y rosca métrica fina.
+    </p>
+  </div>
+
+  <div class="stage">
+    <model-viewer
+      class="hero-mv"
+      src="gini_piece.glb"
+      alt="Acople roscado HEX-RD25 — modelo 3D interactivo"
+      camera-controls
+      touch-action="pan-y"
+      auto-rotate
+      auto-rotate-delay="600"
+      rotation-per-second="14deg"
+      shadow-intensity="0.85"
+      shadow-softness="0.8"
+      exposure="1.05"
+      environment-image="neutral"
+      camera-orbit="-30deg 78deg 0.27m"
+      min-camera-orbit="auto auto 0.16m"
+      max-camera-orbit="auto auto 0.55m"
+      field-of-view="30deg"
+      interaction-prompt="none">
+    </model-viewer>
+  </div>
+
+  <div class="hero-right">
+    <ul class="specs-mini" id="hero-specs">
+      <li><b>STATUS</b><span>ACTIVE</span></li>
+      <li><b>MATERIAL</b><span>ABS NEGRO MATE</span></li>
+      <li><b>PROCESO</b><span>FDM 0.20 MM</span></li>
+      <li><b>INFILL</b><span>35 %</span></li>
+      <li><b>MASA</b><span>≈ 48 G</span></li>
+      <li><b>LOTE</b><span>2026 Q2 · 014</span></li>
+    </ul>
+  </div>
+
+  <div class="scroll-cue">Geometry ↓</div>
+</section>
+
+<!-- ════════════ ANATOMY ════════════ -->
+<section>
+  <header class="reveal">
+    <span class="section-num">01 / Anatomía</span>
+    <h2>Cinco zonas en <span class="accent">89 mm</span> de longitud.</h2>
+  </header>
+
+  <div class="anatomy-grid">
+    <div class="stage-img reveal" data-delay="1">
+      <img src="anatomy_side.png" alt="Vista lateral con anotaciones" />
+      <svg viewBox="0 0 1400 900" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <!-- 01 Chamfer -->
+        <line class="ann-line" x1="540" y1="220" x2="220" y2="80" />
+        <circle class="ann-dot" cx="540" cy="220" r="4" />
+        <text class="ann-tag" x="60" y="72">01 · CHAMFER</text>
+
+        <!-- 02 Body -->
+        <line class="ann-line" x1="420" y1="450" x2="80"  y2="640" />
+        <circle class="ann-dot" cx="420" cy="450" r="4" />
+        <text class="ann-tag" x="60"  y="680">02 · CUERPO</text>
+
+        <!-- 03 Cuello -->
+        <line class="ann-line" x1="720" y1="380" x2="720" y2="70" />
+        <circle class="ann-dot" cx="720" cy="380" r="4" />
+        <text class="ann-tag" x="610" y="60">03 · CUELLO</text>
+
+        <!-- 04 Hex -->
+        <line class="ann-line" x1="800" y1="450" x2="930" y2="800" />
+        <circle class="ann-dot" cx="800" cy="450" r="4" />
+        <text class="ann-tag" x="850" y="845">04 · HEX · AF 52</text>
+
+        <!-- 05 Thread -->
+        <line class="ann-line" x1="1020" y1="450" x2="1320" y2="180" />
+        <circle class="ann-dot" cx="1020" cy="450" r="4" />
+        <text class="ann-tag" x="1170" y="170">05 · M25 · 3.5</text>
+      </svg>
+    </div>
+
+    <div class="legend reveal" data-delay="2">
+      <ol>
+        <li>
+          <h3>Chaflán frontal</h3>
+          <span class="dim">4 mm · 12°</span>
+        </li>
+        <li>
+          <h3>Cuerpo cilíndrico</h3>
+          <span class="dim">Ø 76 · 44 mm</span>
+        </li>
+        <li>
+          <h3>Cuello de paso</h3>
+          <span class="dim">Ø 44 · 4 mm</span>
+        </li>
+        <li>
+          <h3>Hexágono de llave</h3>
+          <span class="dim">AF 52 · 8 mm</span>
+        </li>
+        <li>
+          <h3>Rosca exterior</h3>
+          <span class="dim">M25 · paso 3.5 · 26 mm</span>
+        </li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════ SPECS BENTO ════════════ -->
+<section>
+  <header class="reveal">
+    <span class="section-num">02 / Datos</span>
+    <h2>Cotas <span class="accent">verificadas</span>.</h2>
+  </header>
+
+  <div class="bento reveal" data-delay="1">
+    <div class="cell big">
+      <div class="label">Longitud total</div>
+      <div><span class="value">89</span><span class="unit">mm</span></div>
+    </div>
+    <div class="cell big">
+      <div class="label">Ø Cuerpo exterior</div>
+      <div><span class="value">76</span><span class="unit">mm</span></div>
+    </div>
+    <div class="cell sm">
+      <div class="label">Hex AF</div>
+      <div><span class="value">52</span><span class="unit">mm</span></div>
+    </div>
+    <div class="cell sm">
+      <div class="label">Rosca</div>
+      <div><span class="value">M25</span></div>
+    </div>
+    <div class="cell sm">
+      <div class="label">Paso</div>
+      <div><span class="value">3.5</span><span class="unit">mm</span></div>
+    </div>
+    <div class="cell sm">
+      <div class="label">Bore interior</div>
+      <div><span class="value">13</span><span class="unit">mm</span></div>
+    </div>
+    <div class="cell row">
+      <div class="label">Material · Proceso · Capa · Infill · Masa</div>
+      <div class="value">ABS · NEGRO MATE — FDM 0.20 MM — 35 % INFILL — 48 G</div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════ COMPARISON ════════════ -->
+<section>
+  <header class="reveal">
+    <span class="section-num">03 / Fabricación</span>
+    <h2>De <span class="accent">archivo</span> a pieza.</h2>
+  </header>
+
+  <div class="split reveal" data-delay="1">
+    <div class="pane">
+      <div class="tag">DIGITAL · GLB</div>
+      <model-viewer
+        src="gini_piece.glb"
+        alt="Render digital del acople"
+        auto-rotate
+        rotation-per-second="22deg"
+        camera-controls
+        touch-action="pan-y"
+        exposure="1.0"
+        environment-image="neutral"
+        shadow-intensity="0.5"
+        camera-orbit="-20deg 80deg 0.28m"
+        field-of-view="30deg"
+        interaction-prompt="none">
+      </model-viewer>
+      <div class="corner">v.02 · 22 476 vertex</div>
+    </div>
+    <div class="pane">
+      <div class="tag">FÍSICA · ABS</div>
+      <img src="image.png" alt="Pieza fabricada" />
+      <div class="corner">FDM · LOTE 014</div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════ FOOTER ════════════ -->
+<footer>
+  <div class="signoff">
+    Diseñado, modelado y<br/>
+    fabricado en <em>Buenos Aires</em>.
+  </div>
+  <div class="col">
+    <h4>ARCHIVO</h4>
+    <p>gini_piece.glb</p>
+    <p>875 KB · 22 476 V</p>
+    <p>glTF 2.0 · binary</p>
+  </div>
+  <div class="col" style="text-align:right">
+    <h4>SESSION</h4>
+    <p id="clock">--:--:--</p>
+    <p>UTC-03 · ARG</p>
+    <p>— END OF DOCUMENT —</p>
+  </div>
+</footer>
+
+<script>
+  /* ── Reveal observer ───────────────────────────────── */
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (e.isIntersecting) {
+        e.target.classList.add('is-visible');
+        io.unobserve(e.target);
+      }
+    }
+  }, { threshold: 0.14, rootMargin: '0px 0px -80px 0px' });
+  document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+
+  /* ── Live clock ────────────────────────────────────── */
+  const clock = document.getElementById('clock');
+  function tickClock() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    clock.textContent = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+  setInterval(tickClock, 1000); tickClock();
+
+  /* ── Telemetry coordinate jitter ───────────────────── */
+  const coordEl = document.getElementById('hud-coord');
+  function jitter() {
+    const lat = (34.6037 + (Math.random() - 0.5) * 0.0006).toFixed(4);
+    const lon = (58.3816 + (Math.random() - 0.5) * 0.0006).toFixed(4);
+    coordEl.textContent = `LAT ${lat}°S · LON ${lon}°W`;
+  }
+  setInterval(jitter, 2200);
+
+  /* ── Inject today's date in HUD ────────────────────── */
+  const dateEl = document.getElementById('hud-date');
+  const today = new Date();
+  dateEl.textContent = today.toISOString().slice(0, 10);
+
+  /* ── Subtle parallax on hero stage ─────────────────── */
+  const stage = document.querySelector('.stage');
+  let raf;
+  document.addEventListener('mousemove', (e) => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      const x = (e.clientX / window.innerWidth - 0.5) * 8;
+      const y = (e.clientY / window.innerHeight - 0.5) * 8;
+      stage.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      raf = null;
+    });
+  });
+</script>
+</body>
+</html>
